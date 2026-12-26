@@ -13,7 +13,7 @@ A multi-agent system that takes a research topic, decomposes it into parallel su
 ## Pipeline Architecture
 
 <p align="center">
-  <img src="images/pipeline_flow.png" alt="Pipeline Flow Diagram" width="800"/>
+  <img src="images/architecture.png" alt="Pipeline Architecture" width="850"/>
 </p>
 
 The pipeline follows a **Plan → Execute → Evaluate** pattern:
@@ -44,24 +44,17 @@ The pipeline follows a **Plan → Execute → Evaluate** pattern:
 
 ### Successful Pipeline Run
 <p align="center">
-  <img src="images/pipeline_run.png" alt="Pipeline Run" width="750"/>
+  <img src="images/pipeline_output.png" alt="Pipeline Run" width="780"/>
 </p>
 
 Planner decomposes the topic into 3 sub-tasks → Workers execute in parallel → Judge scores 10/10 and accepts.
 
 ### Failure Handling in Action
 <p align="center">
-  <img src="images/failure_handling.png" alt="Failure Handling" width="750"/>
+  <img src="images/failure_output.png" alt="Failure Handling" width="780"/>
 </p>
 
 Worker 2 fails → retries 3 times with exponential backoff → circuit breaker opens → graceful degradation kicks in → Judge accepts with caveats.
-
-### Generated Research Report
-<p align="center">
-  <img src="images/pipeline_report.png" alt="Research Report" width="750"/>
-</p>
-
-Final scored report with sections from each worker, source citations, and confidence scores.
 
 ---
 
