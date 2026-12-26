@@ -148,20 +148,22 @@ def planner_node(state: PipelineState) -> dict:
     from src.config import get_settings
 
     settings = get_settings()
-
-    # Import here to avoid circular imports at module level
-    from langchain_openai import ChatOpenAI
-
-    llm = ChatOpenAI(
-        model=settings.model_name,
-        temperature=settings.temperature,
-        api_key=settings.openai_api_key,
-    )
-
-    planner = PlannerAgent(llm)
     start_time = datetime.now(timezone.utc)
 
-    plan = planner.create_plan(state.topic)
+    # Try LLM-powered planning if API key is available, otherwise use deterministic fallback
+    if settings.openai_api_key:
+        from langchain_openai import ChatOpenAI
+
+        llm = ChatOpenAI(
+            model=settings.model_name,
+            temperature=settings.temperature,
+            api_key=settings.openai_api_key,
+        )
+        planner = PlannerAgent(llm)
+        plan = planner.create_plan(state.topic)
+    else:
+        logger.info("No OpenAI API key found — using deterministic planner fallback")
+        plan = PlannerAgent._fallback_plan(state.topic)
 
     end_time = datetime.now(timezone.utc)
     duration = (end_time - start_time).total_seconds()

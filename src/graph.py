@@ -58,35 +58,51 @@ class WorkerInput:
 
 def _run_worker_core(worker_input: WorkerInput, settings: Settings) -> str:
     """Execute the actual worker logic (called inside retry wrapper)."""
-    from langchain_openai import ChatOpenAI
-
     # Check for injected failure BEFORE doing real work
     if _failure_injector:
         _failure_injector.maybe_fail(worker_input.worker_type)
 
-    llm = ChatOpenAI(
-        model=settings.model_name,
-        temperature=settings.temperature,
-        api_key=settings.openai_api_key,
-    )
+    if settings.openai_api_key:
+        from langchain_openai import ChatOpenAI
 
-    if worker_input.worker_type == "research":
-        from src.agents.workers.research import ResearchWorker
+        llm = ChatOpenAI(
+            model=settings.model_name,
+            temperature=settings.temperature,
+            api_key=settings.openai_api_key,
+        )
 
-        worker = ResearchWorker(llm)
-        return worker.research(worker_input.task_description)
-    elif worker_input.worker_type == "analyst":
-        from src.agents.workers.analyst import AnalystWorker
+        if worker_input.worker_type == "research":
+            from src.agents.workers.research import ResearchWorker
 
-        worker = AnalystWorker(llm)
-        return worker.analyze(worker_input.task_description)
-    elif worker_input.worker_type == "fact_checker":
-        from src.agents.workers.fact_checker import FactCheckerWorker
+            worker = ResearchWorker(llm)
+            return worker.research(worker_input.task_description)
+        elif worker_input.worker_type == "analyst":
+            from src.agents.workers.analyst import AnalystWorker
 
-        worker = FactCheckerWorker(llm)
-        return worker.fact_check(worker_input.task_description)
+            worker = AnalystWorker(llm)
+            return worker.analyze(worker_input.task_description)
+        elif worker_input.worker_type == "fact_checker":
+            from src.agents.workers.fact_checker import FactCheckerWorker
+
+            worker = FactCheckerWorker(llm)
+            return worker.fact_check(worker_input.task_description)
+        else:
+            raise ValueError(f"Unknown worker type: {worker_input.worker_type}")
     else:
-        raise ValueError(f"Unknown worker type: {worker_input.worker_type}")
+        # Deterministic fallback — no LLM needed
+        logger.info("No OpenAI API key — using deterministic worker output for %s", worker_input.worker_type)
+        return (
+            f"[Deterministic {worker_input.worker_type} output]\n\n"
+            f"Task: {worker_input.task_title}\n"
+            f"Description: {worker_input.task_description}\n\n"
+            f"Key findings for '{worker_input.task_description}':\n"
+            f"1. This topic requires multi-faceted analysis across technical, economic, and social dimensions.\n"
+            f"2. Recent developments show significant momentum in this area with both opportunities and challenges.\n"
+            f"3. Expert consensus suggests continued growth with important caveats around implementation.\n"
+            f"4. Cross-domain impacts are notable, particularly in workforce transformation and policy.\n"
+            f"5. Further investigation recommended for region-specific and sector-specific impacts.\n\n"
+            f"Confidence: 0.75 (deterministic baseline — set OPENAI_API_KEY for LLM-powered analysis)"
+        )
 
 
 def worker_node(state: PipelineState, config: dict | None = None) -> dict:

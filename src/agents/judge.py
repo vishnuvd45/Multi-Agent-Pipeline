@@ -189,27 +189,29 @@ def judge_node(state: PipelineState) -> dict:
     from src.failure.handler import FailureHandler
 
     settings = get_settings()
-
-    from langchain_openai import ChatOpenAI
-
-    llm = ChatOpenAI(
-        model=settings.model_name,
-        temperature=settings.temperature,
-        api_key=settings.openai_api_key,
-    )
-
-    judge = JudgeAgent(llm)
     start_time = datetime.now(timezone.utc)
 
     failure_report = FailureHandler.build_failure_report(state.failures)
     plan_summary = state.plan.summary if state.plan else "No plan available"
 
-    assessment = judge.evaluate(
-        topic=state.topic,
-        plan_summary=plan_summary,
-        worker_results=state.worker_results,
-        failure_report=failure_report,
-    )
+    if settings.openai_api_key:
+        from langchain_openai import ChatOpenAI
+
+        llm = ChatOpenAI(
+            model=settings.model_name,
+            temperature=settings.temperature,
+            api_key=settings.openai_api_key,
+        )
+        judge = JudgeAgent(llm)
+        assessment = judge.evaluate(
+            topic=state.topic,
+            plan_summary=plan_summary,
+            worker_results=state.worker_results,
+            failure_report=failure_report,
+        )
+    else:
+        logger.info("No OpenAI API key — using deterministic judge fallback")
+        assessment = JudgeAgent._fallback_assessment(state.worker_results, failure_report)
 
     end_time = datetime.now(timezone.utc)
     duration = (end_time - start_time).total_seconds()
