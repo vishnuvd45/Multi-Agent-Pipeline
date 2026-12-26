@@ -1,233 +1,172 @@
 # Multi-Agent Research Pipeline
 
-A production-grade multi-agent system built with **LangGraph** that orchestrates parallel research workers with intelligent quality judging and comprehensive failure handling.
+**Production-grade multi-agent orchestration with LangGraph — parallel execution, intelligent quality judging, and comprehensive failure handling.**
 
-The pipeline takes a research topic, decomposes it into parallel sub-tasks, executes them with specialized worker agents, and produces a scored, quality-assessed research output — even when things go wrong.
+![Python](https://img.shields.io/badge/Python-3.10+-3776ab?style=flat-square&logo=python&logoColor=white)
+![LangGraph](https://img.shields.io/badge/LangGraph-StateGraph-1c3c3c?style=flat-square)
+![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)
 
-## Architecture
+A multi-agent system that takes a research topic, decomposes it into parallel sub-tasks using a **Planner** agent, executes them concurrently with specialized **Worker** agents via LangGraph's `Send` API, and produces a quality-assessed research output scored by a **Judge** agent — even when things go wrong.
 
-```mermaid
-graph TD
-    START([Start]) --> PLAN[Planner Agent]
-    PLAN -->|Creates sub-tasks| FAN{Fan Out}
+---
 
-    FAN -->|Sub-task 1| W1[Research Worker]
-    FAN -->|Sub-task 2| W2[Analysis Worker]
-    FAN -->|Sub-task 3| W3[Fact-Check Worker]
+## Pipeline Architecture
 
-    W1 -->|Success| COLLECT[Collect Results]
-    W2 -->|Success| COLLECT
-    W3 -->|Success| COLLECT
+<p align="center">
+  <img src="images/pipeline_flow.png" alt="Pipeline Flow Diagram" width="800"/>
+</p>
 
-    W1 -->|Failure| R1{Retry?}
-    W2 -->|Failure| R2{Retry?}
-    W3 -->|Failure| R3{Retry?}
+The pipeline follows a **Plan → Execute → Evaluate** pattern:
 
-    R1 -->|Yes, attempt N| W1
-    R2 -->|Yes, attempt N| W2
-    R3 -->|Yes, attempt N| W3
+1. **Planner** decomposes the topic into typed sub-tasks (`research`, `analyst`, `fact_checker`)
+2. **Workers** execute in parallel via LangGraph's `Send` API — true concurrent fan-out, not sequential
+3. **Judge** evaluates all results on completeness, accuracy, consistency, and depth
+4. If quality is below threshold, the Judge can trigger a **rework loop** back to the workers
 
-    R1 -->|Exhausted| CB{Circuit Breaker}
-    R2 -->|Exhausted| CB
-    R3 -->|Exhausted| CB
+---
 
-    CB -->|Threshold reached| ABORT([Abort with Report])
-    CB -->|Under threshold| DEGRADE[Graceful Degradation]
+## Key Features
 
-    DEGRADE -->|Partial result| COLLECT
+- **Parallel Agent Execution** — Workers run concurrently using LangGraph's `Send` API, not sequential chains
+- **Typed Worker Specialization** — Research, analyst, and fact-checker agents with distinct behaviors
+- **Quality Scoring** — Judge agent scores on 4 dimensions with ACCEPT / REWORK / REJECT decisions
+- **Failure Injection** — Built-in failure simulator for testing resilience (`--inject-failure`)
+- **Retry with Exponential Backoff** — Configurable retry attempts with increasing delays
+- **Circuit Breaker** — Prevents cascading failures by halting retries after repeated failures
+- **Graceful Degradation** — Pipeline produces partial results when workers fail instead of crashing
+- **Deterministic Fallback** — Runs fully without an API key using deterministic agent logic
+- **Structured Observability** — Timeline tracking, structured logging, and execution visualization
+- **Multiple Interfaces** — CLI (Typer), Streamlit dashboard, FastAPI server
 
-    COLLECT --> JUDGE[Judge Agent]
+---
 
-    JUDGE -->|Accept| SYNTHESIZE[Synthesize Output]
-    JUDGE -->|Revise| REWORK{Rework?}
+## Screenshots
 
-    REWORK -->|Attempt <= 1| FAN
-    REWORK -->|Max reworks reached| SYNTHESIZE
+### Successful Pipeline Run
+<p align="center">
+  <img src="images/pipeline_run.png" alt="Pipeline Run" width="750"/>
+</p>
 
-    SYNTHESIZE --> OUTPUT([Final Output])
+Planner decomposes the topic into 3 sub-tasks → Workers execute in parallel → Judge scores 10/10 and accepts.
 
-    style PLAN fill:#4A90D9,stroke:#2C5F8A,color:#fff
-    style W1 fill:#50C878,stroke:#2E8B57,color:#fff
-    style W2 fill:#50C878,stroke:#2E8B57,color:#fff
-    style W3 fill:#50C878,stroke:#2E8B57,color:#fff
-    style JUDGE fill:#9B59B6,stroke:#7D3C98,color:#fff
-    style CB fill:#E74C3C,stroke:#C0392B,color:#fff
-    style ABORT fill:#E74C3C,stroke:#C0392B,color:#fff
-    style DEGRADE fill:#F39C12,stroke:#D68910,color:#fff
-    style REWORK fill:#F39C12,stroke:#D68910,color:#fff
-```
+### Failure Handling in Action
+<p align="center">
+  <img src="images/failure_handling.png" alt="Failure Handling" width="750"/>
+</p>
 
-## Features
+Worker 2 fails → retries 3 times with exponential backoff → circuit breaker opens → graceful degradation kicks in → Judge accepts with caveats.
 
-- **Planner Agent** — LLM-powered task decomposition with structured Pydantic output
-- **Parallel Workers** — Research, Analysis, and Fact-Checking agents run simultaneously via LangGraph's Send API
-- **Tool-Equipped Agents** — Each worker has specialized tools (search, analysis, validation)
-- **Judge Agent** — Multi-dimensional quality scoring (completeness, accuracy, coherence, source quality) with accept/revise/reject decisions
-- **Rework Loop** — Judge can request one rework cycle for quality improvement
-- **Retry with Exponential Backoff** — Automatic retries with configurable delays
-- **Circuit Breaker Pattern** — Prevents cascading failures when too many workers fail
-- **Graceful Degradation** — Pipeline continues with partial results instead of crashing
-- **Failure Injection** — Toggle `INJECT_FAILURE=true` to demonstrate failure handling
-- **Detailed Failure Reports** — Every failure is tracked, timestamped, and included in the output
-- **Execution Timeline** — Track which agent ran when and for how long
-- **Checkpointing** — LangGraph MemorySaver for state persistence
-- **Multiple Interfaces** — CLI (Rich/Typer), Streamlit dashboard, FastAPI server
+### Generated Research Report
+<p align="center">
+  <img src="images/pipeline_report.png" alt="Research Report" width="750"/>
+</p>
+
+Final scored report with sections from each worker, source citations, and confidence scores.
+
+---
 
 ## Quick Start
 
-### Prerequisites
-
-- Python 3.10+
-- An OpenAI API key
-
-### Setup
+### Installation
 
 ```bash
-# Clone the repository
-git clone https://github.com/your-username/multi-agent-pipeline.git
-cd multi-agent-pipeline
-
-# Create virtual environment
-python -m venv .venv
-source .venv/bin/activate  # Linux/Mac
-# .venv\Scripts\activate   # Windows
-
-# Install dependencies
+git clone https://github.com/vishnuvd45/Multi-Agent-Pipeline.git
+cd Multi-Agent-Pipeline
 pip install -r requirements.txt
-
-# Configure environment
-cp .env.example .env
-# Edit .env and add your OPENAI_API_KEY
 ```
 
-### Run — Normal Mode
+### Run the Pipeline
 
 ```bash
-# CLI
-python cli/main.py run "The impact of artificial intelligence on healthcare"
+# Basic research (deterministic mode — no API key needed)
+python -m cli.main run "Advances in Quantum Computing"
+
+# With failure injection to see resilience patterns
+python -m cli.main run --inject-failure "AI Safety Research"
 
 # With verbose logging
-python cli/main.py run "Climate change mitigation strategies" --verbose
+python -m cli.main run "Climate change mitigation strategies" --verbose
+
+# With OpenAI for LLM-powered agents (optional)
+export OPENAI_API_KEY=your-key
+python -m cli.main run "Your Research Topic"
 ```
 
-### Run — Failure Demo Mode
-
-This is the showcase: watch the pipeline handle a worker failure gracefully.
-
-```bash
-# Inject a failure into the fact-checker worker
-python cli/main.py run "The future of renewable energy" --inject-failure
-
-# Target a different worker
-python cli/main.py run "Quantum computing applications" --inject-failure --failure-target research
-
-# Or run the dedicated demo script
-python examples/with_failure.py
-```
-
-What you will see:
-1. Planner creates a structured research plan with 3-4 sub-tasks
-2. Workers are dispatched in parallel
-3. The targeted worker **fails** with a realistic error
-4. **Retry logic** kicks in with exponential backoff (attempt 1, wait 1s, attempt 2, wait 2s...)
-5. After retries exhaust: **graceful degradation** — the pipeline continues
-6. The **Judge** notes the missing data and adjusts quality scores downward
-7. The **final output** includes a failure report explaining what happened and why
-
-### Run — Streamlit Dashboard
+### Web UI
 
 ```bash
 streamlit run ui/app.py
 ```
 
-### Run — FastAPI Server
+### API Server
 
 ```bash
-# Start the server
 python -m src.api.server
-
-# Call the API
-curl -X POST http://localhost:8000/pipeline/run \
-  -H "Content-Type: application/json" \
-  -d '{"topic": "AI in healthcare", "inject_failure": true}'
+# POST http://localhost:8000/pipeline/run with {"topic": "..."}
 ```
 
-## Usage Examples
+---
 
-### Python API
+## Failure Handling Patterns
+
+The pipeline implements four layers of fault tolerance:
+
+| Pattern | What It Does | When It Triggers |
+|---------|-------------|-----------------|
+| **Retry + Backoff** | Retries failed workers with exponential delays (1s → 2s → 4s) | Any worker exception |
+| **Circuit Breaker** | Stops retrying after N consecutive failures to prevent resource waste | Retry threshold exceeded |
+| **Graceful Degradation** | Accepts partial results from failed workers instead of crashing | Circuit breaker opens |
+| **Failure Injection** | Simulates worker failures for testing (`--inject-failure` flag) | Manual activation |
+
+```
+Worker fails → Retry (1s) → Retry (2s) → Retry (4s) → Circuit OPEN → Degrade → Continue
+```
+
+---
+
+## How It Works
+
+### State Schema
+
+The pipeline uses a typed Pydantic state flowing through the LangGraph `StateGraph`:
 
 ```python
-from src.config import Settings
-from src.graph import run_pipeline
-
-# Normal run
-output = run_pipeline("The future of quantum computing")
-print(output.synthesized_result)
-print(f"Score: {output.judge_assessment.scores.overall}/10")
-
-# With failure injection
-settings = Settings(inject_failure=True, failure_target_worker="fact_checker")
-output = run_pipeline("Renewable energy trends", settings=settings)
-print(output.failure_report)
+PipelineState:
+  topic: str                    # Input research topic
+  plan: Plan                    # Planner output (SubTasks)
+  worker_results: [WorkerResult] # Accumulated worker outputs
+  judge_assessment: Assessment   # Quality scores + recommendation
+  failures: [FailureRecord]     # Tracked failure events
 ```
 
-### CLI Commands
+### LangGraph Send API
 
-```bash
-# Run pipeline
-python cli/main.py run "topic" [--inject-failure] [--model gpt-4o] [--verbose]
+Workers are dispatched in true parallel using `Send()`:
 
-# Show pipeline graph (ASCII)
-python cli/main.py graph
-
-# Output Mermaid diagram
-python cli/main.py mermaid
-```
-
-## How to Extend with Custom Workers
-
-See `examples/custom_workers.py` for a complete example.
-
-1. Create a worker class extending `BaseAgent`:
 ```python
-from src.agents.base import BaseAgent
-
-class SummarizerWorker(BaseAgent):
-    def __init__(self, llm):
-        super().__init__(name="summarizer", llm=llm, system_prompt="...", tools=[...])
-    
-    def summarize(self, task_description: str) -> str:
-        return self.invoke(f"Summarize: {task_description}")
+def route_to_workers(state):
+    return [
+        Send("worker", {
+            "topic": state.topic,
+            "plan": state.plan,
+            "_worker_input": WorkerInput(task=task, worker_type=task.worker_type)
+        })
+        for task in state.plan.sub_tasks
+    ]
 ```
 
-2. Register in `src/graph.py`'s `_run_worker_core` function:
-```python
-elif worker_input.worker_type == "summarizer":
-    worker = SummarizerWorker(llm)
-    return worker.summarize(worker_input.task_description)
-```
+### Judge Scoring
 
-3. Include sub-tasks with `worker_type="summarizer"` in plans.
+The Judge evaluates on 4 axes (each 1–10):
 
-## API Endpoints
+- **Completeness** — Were all sub-tasks addressed?
+- **Accuracy** — Are the claims well-supported?
+- **Consistency** — Do worker results agree?
+- **Depth** — Is the analysis substantive?
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/health` | Health check |
-| POST | `/pipeline/run` | Execute the pipeline |
+Decision: `≥8 → ACCEPT` · `5–7 → REWORK` · `<5 → REJECT`
 
-### POST `/pipeline/run`
-
-Request body:
-```json
-{
-  "topic": "Research topic",
-  "inject_failure": false,
-  "failure_target": "fact_checker",
-  "max_retries": 2,
-  "thread_id": "my-thread"
-}
-```
+---
 
 ## Project Structure
 
@@ -257,35 +196,58 @@ multi-agent-pipeline/
 │   ├── observability/
 │   │   ├── logger.py           # Structured colored logging
 │   │   ├── timeline.py         # Execution timeline tracking
-│   │   └── visualizer.py       # Mermaid diagram generation
+│   │   └── visualizer.py       # Pipeline execution visualization
 │   └── api/
 │       ├── server.py           # FastAPI server
 │       └── schemas.py          # API schemas
 ├── ui/app.py                   # Streamlit dashboard
 ├── cli/main.py                 # CLI with Rich output
-├── tests/                      # Comprehensive test suite
+├── tests/                      # pytest test suite
 ├── examples/                   # Usage examples
+├── images/                     # Screenshots and diagrams
 └── docs/                       # Architecture documentation
 ```
 
+---
+
 ## Tech Stack
 
-- **[LangGraph](https://github.com/langchain-ai/langgraph)** — Agent orchestration with StateGraph and Send API
-- **[LangChain](https://github.com/langchain-ai/langchain)** — LLM abstraction and tool framework
-- **[OpenAI](https://platform.openai.com/)** — Default LLM provider (GPT-4o-mini)
-- **[Pydantic](https://docs.pydantic.dev/)** — Data validation and settings management
-- **[FastAPI](https://fastapi.tiangolo.com/)** — HTTP API server
-- **[Streamlit](https://streamlit.io/)** — Interactive dashboard
-- **[Rich](https://github.com/Textualize/rich)** — Terminal formatting
-- **[Typer](https://typer.tiangolo.com/)** — CLI framework
+| Component | Technology |
+|-----------|-----------|
+| Agent Orchestration | LangGraph (StateGraph + Send API) |
+| State Management | Pydantic v2 models |
+| LLM Integration | LangChain + OpenAI (optional) |
+| CLI | Typer |
+| Web UI | Streamlit |
+| API | FastAPI + Uvicorn |
+| Logging | structlog |
+| Testing | pytest |
+
+---
+
+## Examples
+
+```bash
+# Custom workers example
+python examples/custom_workers.py
+
+# Failure handling demo
+python examples/with_failure.py
+
+# Basic research
+python examples/basic_research.py
+```
+
+---
 
 ## Running Tests
 
 ```bash
-pip install -e ".[dev]"
 pytest tests/ -v
 ```
 
+---
+
 ## License
 
-MIT License. See [LICENSE](LICENSE) for details.
+MIT License — see [LICENSE](LICENSE) for details.
