@@ -114,9 +114,13 @@ def worker_node(state: PipelineState, config: dict | None = None) -> dict:
     settings = _settings or get_settings()
     cb = _circuit_breaker
 
-    # Extract worker input from the config's configurable dict
+    # Extract worker input from state (passed via Send API) or config fallback
     worker_input: WorkerInput | None = None
-    if config and "configurable" in config:
+    if hasattr(state, '_worker_input') and state._worker_input is not None:
+        worker_input = state._worker_input
+    elif isinstance(state, dict) and "_worker_input" in state:
+        worker_input = state["_worker_input"]
+    elif config and "configurable" in config:
         worker_input = config["configurable"].get("worker_input")
 
     if worker_input is None:
@@ -291,8 +295,8 @@ def route_to_workers(state: PipelineState) -> list[Send]:
                     "topic": state.topic,
                     "plan": state.plan,
                     "pipeline_start_time": state.pipeline_start_time,
+                    "_worker_input": worker_input,
                 },
-                config={"configurable": {"worker_input": worker_input}},
             )
         )
 

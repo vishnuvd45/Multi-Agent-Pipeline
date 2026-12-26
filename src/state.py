@@ -178,3 +178,4 @@ class PipelineState:
     # Internal
     pipeline_start_time: str = ""
     current_phase: str = "init"
+    _worker_input: Any = None  # Passed via Send API for per-worker dispatch
